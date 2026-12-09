@@ -4,6 +4,14 @@ All notable changes to covignore are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-08
+
+### Changed
+
+- Coverage profile errors now include the source and line number and validate modes and entry fields.
+- Hardened monorepo and symlink path handling.
+- Kept profile stdout clean by sending coverage summaries to stderr and rejecting conflicting JSON/profile stdout output.
+
 ## [1.2.0]
 
 ### Added

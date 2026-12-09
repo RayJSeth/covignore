@@ -153,3 +153,37 @@ func TestFindGoWorkDirFromSubdir(t *testing.T) {
 		t.Error("findGoWorkDir() should find go.work from subdirectory")
 	}
 }
+
+func TestFindCovignoreNearestInGoWork(t *testing.T) {
+	dir := t.TempDir()
+	modA := filepath.Join(dir, "modA")
+	nested := filepath.Join(modA, "nested")
+	os.MkdirAll(nested, 0755)
+	rootCov := filepath.Join(dir, ".covignore")
+	moduleCov := filepath.Join(modA, ".covignore")
+	os.WriteFile(rootCov, []byte("*.pb.go\n"), 0644)
+	os.WriteFile(moduleCov, []byte("**/mock/**\n"), 0644)
+	os.WriteFile(filepath.Join(dir, "go.work"), []byte("go 1.22\n\nuse ./modA\n"), 0644)
+
+	got := FindCovignore(nested)
+	if got != moduleCov {
+		t.Errorf("FindCovignore(%q) = %q, want nearest %q", nested, got, moduleCov)
+	}
+}
+
+func TestFindCovignoreSymlinkedModule(t *testing.T) {
+	dir := t.TempDir()
+	realModule := filepath.Join(dir, "real")
+	linkModule := filepath.Join(dir, "linked")
+	os.MkdirAll(realModule, 0755)
+	covPath := filepath.Join(realModule, ".covignore")
+	os.WriteFile(covPath, []byte("*.pb.go\n"), 0644)
+	if err := os.Symlink(realModule, linkModule); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	got := FindCovignore(linkModule)
+	if got != covPath {
+		t.Errorf("FindCovignore(%q) = %q, want resolved %q", linkModule, got, covPath)
+	}
+}

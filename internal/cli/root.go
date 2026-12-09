@@ -374,7 +374,7 @@ func (a *app) runPostProcess(source string, flags *Flags) int {
 
 	var profile *coverage.Profile
 	if source == "-" {
-		profile, err = coverage.Parse(a.stdin)
+		profile, err = coverage.ParseWithSource(a.stdin, "stdin")
 	} else {
 		profile, err = parseCoverageFile(source)
 	}
@@ -386,6 +386,10 @@ func (a *app) runPostProcess(source string, flags *Flags) int {
 	result := a.applyFilter(profile, matchers, flags.Verbose)
 
 	outputPath := resolvePostProcessOutput(source, flags.Output)
+	if flags.JSON && outputPath == "-" {
+		a.errorf("--json cannot be combined with profile output on stdout (-o -); use -o PATH")
+		return 1
+	}
 	if !flags.DryRun {
 		if err := a.writeOutput(outputPath, result.Profile); err != nil {
 			a.errorf("%v", err)
@@ -447,6 +451,10 @@ func (a *app) runWrapper(args []string, flags *Flags) int {
 	outputPath := flags.Output
 	if !ownProfile {
 		outputPath = result.RawProfile
+	}
+	if flags.JSON && outputPath == "-" {
+		a.errorf("--json cannot be combined with profile output on stdout (-o -); use -o PATH")
+		return 1
 	}
 
 	if !flags.DryRun {
@@ -512,18 +520,24 @@ func (a *app) applyFilter(profile *coverage.Profile, matchers []coverage.ModuleM
 
 func (a *app) writeOutput(path string, profile *coverage.Profile) error {
 	if path == "-" {
-		return coverage.Write(a.stdout, profile)
+		if err := coverage.Write(a.stdout, profile); err != nil {
+			return fmt.Errorf("write coverage profile to stdout: %w", err)
+		}
+		return nil
 	}
-	return coverage.WriteFile(path, profile)
+	if err := coverage.WriteFile(path, profile); err != nil {
+		return fmt.Errorf("write coverage profile %q: %w", path, err)
+	}
+	return nil
 }
 
 func parseCoverageFile(path string) (*coverage.Profile, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open coverage profile %q: %w", path, err)
 	}
 	defer f.Close()
-	return coverage.Parse(f)
+	return coverage.ParseWithSource(f, fmt.Sprintf("coverage profile %q", path))
 }
 
 func (a *app) finalize(result *filterOutcome, flags *Flags, outputPath string) int {
@@ -533,7 +547,11 @@ func (a *app) finalize(result *filterOutcome, flags *Flags, outputPath string) i
 		a.writeJSON(stats, result)
 	} else {
 		if flags.Summary || flags.Min > 0 {
-			fmt.Fprintf(a.stdout, "coverage: %s\n", stats)
+			if outputPath == "-" {
+				fmt.Fprintf(a.stderr, "coverage: %s\n", stats)
+			} else {
+				fmt.Fprintf(a.stdout, "coverage: %s\n", stats)
+			}
 		}
 
 		if flags.HTML != "" && !flags.DryRun {

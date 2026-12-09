@@ -47,6 +47,79 @@ func TestParseInvalidMode(t *testing.T) {
 	}
 }
 
+func TestParseEntryMissingPosition(t *testing.T) {
+	_, _, _, err := parseEntry("nocolon 2 1")
+	if err == nil {
+		t.Fatal("expected missing-position error")
+	}
+	if !strings.Contains(err.Error(), "missing file position") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestParseEntryShortLine(t *testing.T) {
+	_, _, _, err := parseEntry("short")
+	if err == nil {
+		t.Fatal("expected malformed-entry error")
+	}
+	if !strings.Contains(err.Error(), "malformed coverage entry") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestParseEntryInvalidPosition(t *testing.T) {
+	_, _, _, err := parseEntry("github.com/x/a.go:not-a-position 2 1")
+	if err == nil {
+		t.Fatal("expected invalid-position error")
+	}
+	if !strings.Contains(err.Error(), "invalid position") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestParseEntryInvalidNumStmtAndCount(t *testing.T) {
+	tests := []struct {
+		name  string
+		entry string
+		want  string
+	}{
+		{name: "numStmt", entry: "github.com/x/a.go:1.1,2.2 x 1", want: "numStmt"},
+		{name: "negative count", entry: "github.com/x/a.go:1.1,2.2 2 -1", want: "count"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, _, err := parseEntry(tt.entry)
+			if err == nil {
+				t.Fatal("expected malformed entry error")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestParseUnsupportedMode(t *testing.T) {
+	_, err := ParseWithSource(strings.NewReader("mode: weird\n"), "stdin")
+	if err == nil {
+		t.Fatal("expected unsupported mode error")
+	}
+	if !strings.Contains(err.Error(), "stdin:1") || !strings.Contains(err.Error(), "unsupported coverage mode") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestParseMalformedEntrySourceAndLine(t *testing.T) {
+	_, err := ParseWithSource(strings.NewReader("mode: set\ngithub.com/x/a.go:not-a-position 2 1\n"), "coverage.out")
+	if err == nil {
+		t.Fatal("expected malformed entry error")
+	}
+	if !strings.Contains(err.Error(), "coverage.out:2") || !strings.Contains(err.Error(), "invalid position") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func TestFilter(t *testing.T) {
 	p, _ := Parse(strings.NewReader(testCoverageData))
 
@@ -227,20 +300,6 @@ func TestWriteFile(t *testing.T) {
 	}
 }
 
-func TestParseFilePathNoColon(t *testing.T) {
-	got := parseFilePath("nocolon 2 1")
-	if got != "nocolon" {
-		t.Errorf("parseFilePath = %q, want nocolon", got)
-	}
-}
-
-func TestParseStmtCountShortLine(t *testing.T) {
-	stmt, count := parseStmtCount("short")
-	if stmt != 0 || count != 0 {
-		t.Errorf("got %d, %d, want 0, 0", stmt, count)
-	}
-}
-
 func TestShouldIgnoreEntryEmptyPrefix(t *testing.T) {
 	e := Entry{File: "mock/a.go"}
 	modules := []ModuleMatcher{
@@ -259,5 +318,18 @@ func TestParseSkipsBlankLines(t *testing.T) {
 	}
 	if len(p.Entries) != 1 {
 		t.Errorf("got %d entries, want 1", len(p.Entries))
+	}
+}
+
+func TestFilterNormalizesWindowsPaths(t *testing.T) {
+	p := &Profile{Mode: "set", Entries: []Entry{{
+		Raw:  "example.com\\project\\internal\\mock\\client.go:1.1,5.2 2 1",
+		File: "example.com\\project\\internal\\mock\\client.go",
+	}}}
+	matcher := ignore.NewMatcher([]ignore.Pattern{{Glob: "**/mock/**"}})
+
+	filtered := Filter(p, matcher, `example.com\project`)
+	if len(filtered.Entries) != 0 {
+		t.Fatalf("expected Windows coverage entry to be filtered, got %d entries", len(filtered.Entries))
 	}
 }
