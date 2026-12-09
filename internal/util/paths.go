@@ -112,33 +112,18 @@ func findGoWorkDirFrom(dir string) string {
 func FindCovignore(moduleDir string) string {
 	const covignoreFile = ".covignore"
 
+	originalModuleDir, originalErr := filepath.Abs(moduleDir)
+	if originalErr == nil {
+		originalModuleDir = filepath.Clean(originalModuleDir)
+		if found := findNearestCovignore(originalModuleDir, covignoreFile); found != "" {
+			return found
+		}
+	}
+
 	canonicalModuleDir, err := canonicalDir(moduleDir)
 	if err == nil {
-		stopDir := canonicalModuleDir
-		if workDir := findGoWorkDirFrom(canonicalModuleDir); workDir != "" {
-			if canonicalWorkDir, err := canonicalDir(workDir); err == nil {
-				stopDir = canonicalWorkDir
-			}
-		}
-
-		for dir := canonicalModuleDir; ; dir = filepath.Dir(dir) {
-			candidate := filepath.Join(dir, covignoreFile)
-			if _, err := os.Stat(candidate); err == nil {
-				cwd, cwdErr := os.Getwd()
-				if cwdErr == nil {
-					if canonicalCwd, err := canonicalDir(cwd); err == nil && canonicalCwd == dir {
-						return covignoreFile
-					}
-				}
-				return candidate
-			}
-			if dir == stopDir {
-				break
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir || (stopDir != canonicalModuleDir && !pathWithinDir(parent, stopDir)) {
-				break
-			}
+		if found := findNearestCovignore(canonicalModuleDir, covignoreFile); found != "" {
+			return found
 		}
 	}
 
@@ -146,6 +131,36 @@ func FindCovignore(moduleDir string) string {
 		return covignoreFile
 	}
 	return covignoreFile
+}
+
+func findNearestCovignore(moduleDir, covignoreFile string) string {
+	stopDir := moduleDir
+	if workDir := findGoWorkDirFrom(moduleDir); workDir != "" {
+		stopDir = filepath.Clean(workDir)
+	}
+
+	for dir := moduleDir; ; dir = filepath.Dir(dir) {
+		candidate := filepath.Join(dir, covignoreFile)
+		if _, err := os.Stat(candidate); err == nil {
+			cwd, cwdErr := os.Getwd()
+			if cwdErr == nil {
+				canonicalCwd, cwdErr := canonicalDir(cwd)
+				canonicalDir, dirErr := canonicalDir(dir)
+				if cwdErr == nil && dirErr == nil && canonicalCwd == canonicalDir {
+					return covignoreFile
+				}
+			}
+			return candidate
+		}
+		if dir == stopDir {
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir || (stopDir != moduleDir && !pathWithinDir(parent, stopDir)) {
+			break
+		}
+	}
+	return ""
 }
 
 func canonicalDir(dir string) (string, error) {

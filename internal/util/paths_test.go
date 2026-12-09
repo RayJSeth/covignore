@@ -6,13 +6,23 @@ import (
 	"testing"
 )
 
+func sameCanonicalPath(t *testing.T, got, want string) bool {
+	t.Helper()
+	gotCanonical, gotErr := canonicalDir(got)
+	wantCanonical, wantErr := canonicalDir(want)
+	if gotErr != nil || wantErr != nil {
+		return filepath.Clean(got) == filepath.Clean(want)
+	}
+	return gotCanonical == wantCanonical
+}
+
 func TestFindCovignoreModuleDir(t *testing.T) {
 	dir := t.TempDir()
 	covPath := filepath.Join(dir, ".covignore")
 	os.WriteFile(covPath, []byte("**/*.pb.go\n"), 0644)
 
 	got := FindCovignore(dir)
-	if got != covPath {
+	if !sameCanonicalPath(t, got, covPath) {
 		t.Errorf("FindCovignore(%q) = %q, want %q", dir, got, covPath)
 	}
 }
@@ -166,7 +176,7 @@ func TestFindCovignoreNearestInGoWork(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "go.work"), []byte("go 1.22\n\nuse ./modA\n"), 0644)
 
 	got := FindCovignore(nested)
-	if got != moduleCov {
+	if !sameCanonicalPath(t, got, moduleCov) {
 		t.Errorf("FindCovignore(%q) = %q, want nearest %q", nested, got, moduleCov)
 	}
 }
@@ -183,7 +193,7 @@ func TestFindCovignoreSymlinkedModule(t *testing.T) {
 	}
 
 	got := FindCovignore(linkModule)
-	if got != covPath {
+	if !sameCanonicalPath(t, got, covPath) {
 		t.Errorf("FindCovignore(%q) = %q, want resolved %q", linkModule, got, covPath)
 	}
 }
