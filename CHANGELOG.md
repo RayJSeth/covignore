@@ -4,7 +4,18 @@ All notable changes to covignore are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0]
+
+### Added
+
+- Expanded `.covignore` matching with rooted patterns, slash-relative patterns, basename patterns, directory patterns, character classes, and Windows separator normalization.
+- Added parsing support for escaped leading comments and negations, escaped spaces, and unescaped trailing spaces.
+
+### Changed
+
+- Clarified that `.covignore` intentionally implements a dependency-free gitignore-inspired subset rather than full gitignore compatibility.
+
+## [1.1.0] - 2026-12-08
 
 ### Changed
 

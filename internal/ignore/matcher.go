@@ -3,8 +3,10 @@ package ignore
 import "strings"
 
 type Pattern struct {
-	Glob   string
-	Negate bool
+	Glob          string
+	Negate        bool
+	Anchored      bool
+	DirectoryOnly bool
 }
 
 type Matcher struct {
@@ -18,7 +20,7 @@ func NewMatcher(patterns []Pattern) *Matcher {
 func (m *Matcher) Match(path string) bool {
 	ignored := false
 	for _, p := range m.patterns {
-		if globMatch(p.Glob, path) {
+		if globMatch(p, path) {
 			ignored = !p.Negate
 		}
 	}
