@@ -1,5 +1,7 @@
 package ignore
 
+import "strings"
+
 type Pattern struct {
 	Glob   string
 	Negate bool
@@ -29,4 +31,23 @@ func (m *Matcher) Empty() bool {
 
 func (m *Matcher) Patterns() []Pattern {
 	return m.patterns
+}
+
+func WithExcludes(base *Matcher, excludes []string) *Matcher {
+	patterns := append([]Pattern(nil), base.Patterns()...)
+	for _, exclude := range excludes {
+		glob := strings.TrimSpace(exclude)
+		if glob == "" {
+			continue
+		}
+		negate := false
+		if strings.HasPrefix(glob, "!") {
+			negate = true
+			glob = strings.TrimPrefix(glob, "!")
+		}
+		if glob != "" {
+			patterns = append(patterns, Pattern{Glob: glob, Negate: negate})
+		}
+	}
+	return NewMatcher(patterns)
 }

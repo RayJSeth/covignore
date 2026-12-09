@@ -126,3 +126,18 @@ func BenchmarkMatch(b *testing.B) {
 		m.Match(paths[i%len(paths)])
 	}
 }
+
+func TestWithExcludes(t *testing.T) {
+	base := NewMatcher([]Pattern{{Glob: "**/*.pb.go"}})
+	m := WithExcludes(base, []string{"**/fixtures/**", "!important_fixture.go"})
+
+	if !m.Match("api/foo.pb.go") {
+		t.Error("expected base pattern to remain active")
+	}
+	if !m.Match("internal/fixtures/setup.go") {
+		t.Error("expected CLI exclude to match")
+	}
+	if m.Match("important_fixture.go") {
+		t.Error("expected CLI negation to re-include the file")
+	}
+}
