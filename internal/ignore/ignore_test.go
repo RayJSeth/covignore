@@ -100,6 +100,129 @@ func TestLoadFile(t *testing.T) {
 	}
 }
 
+func TestMatcherAnchoredPatterns(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "internal/generated", Anchored: true}})
+	if !m.Match("internal/generated") {
+		t.Error("expected anchored root pattern to match")
+	}
+	if m.Match("pkg/internal/generated") {
+		t.Error("anchored pattern matched below the module root")
+	}
+}
+
+func TestMatcherSlashRelativePatterns(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "internal/generated/*.go"}})
+	if !m.Match("internal/generated/types.go") {
+		t.Error("expected slash-relative pattern to match")
+	}
+	if m.Match("pkg/internal/generated/types.go") {
+		t.Error("slash-relative pattern matched below the module root")
+	}
+}
+
+func TestMatcherBasenamePatterns(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "*.pb.go"}})
+	if !m.Match("service.pb.go") {
+		t.Error("expected root basename match")
+	}
+	if !m.Match("internal/api/service.pb.go") {
+		t.Error("expected basename pattern to match at any depth")
+	}
+}
+
+func TestMatcherDirectoryPatterns(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "vendor", DirectoryOnly: true}})
+	if !m.Match("vendor/github.com/acme/lib.go") {
+		t.Error("expected directory pattern to ignore descendants")
+	}
+	if !m.Match("internal/vendor/lib.go") {
+		t.Error("expected unanchored directory pattern to match at any depth")
+	}
+
+	rooted := NewMatcher([]Pattern{{Glob: "internal/generated", Anchored: true, DirectoryOnly: true}})
+	if !rooted.Match("internal/generated/types.go") {
+		t.Error("expected rooted directory pattern to ignore descendants")
+	}
+	if rooted.Match("pkg/internal/generated/types.go") {
+		t.Error("rooted directory pattern matched below the module root")
+	}
+}
+
+func TestMatcherDoubleStarPatterns(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "a/**/b/*.go"}})
+	tests := map[string]bool{
+		"a/b/file.go":        true,
+		"a/x/b/file.go":      true,
+		"a/x/y/b/file.go":    true,
+		"pkg/a/b/file.go":    false,
+		"a/b/nested/file.go": false,
+	}
+	for path, want := range tests {
+		if got := m.Match(path); got != want {
+			t.Errorf("Match(%q) = %v, want %v", path, got, want)
+		}
+	}
+
+	trailing := NewMatcher([]Pattern{{Glob: "a/**"}})
+	if trailing.Match("a") {
+		t.Error("trailing /** should not match the directory itself")
+	}
+	if !trailing.Match("a/file.go") {
+		t.Error("trailing /** should match descendants")
+	}
+}
+
+func TestMatcherCharacterClasses(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "file[0-9].go"}})
+	if !m.Match("file7.go") {
+		t.Error("expected character range to match")
+	}
+	if m.Match("filex.go") {
+		t.Error("character range unexpectedly matched")
+	}
+
+	negated := NewMatcher([]Pattern{{Glob: "file[!0-9].go"}})
+	if !negated.Match("filex.go") {
+		t.Error("expected negated character class to match")
+	}
+	if negated.Match("file7.go") {
+		t.Error("negated character class unexpectedly matched")
+	}
+}
+
+func TestMatcherNormalizesWindowsSeparators(t *testing.T) {
+	m := NewMatcher([]Pattern{{Glob: "internal/generated/*.go"}})
+	if !m.Match(`internal\generated\types.go`) {
+		t.Error("expected Windows separators to match slash-relative patterns")
+	}
+}
+
+func TestLoadEscapesCommentsNegationAndSpaces(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".covignore")
+	content := "# comment\n\\#literal.go\n\\!literal.go\nname\\ with\\ spaces.go\ntrailing.go   \n"
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Match("#literal.go") {
+		t.Error("expected escaped comment marker to be a literal pattern")
+	}
+	if m.Match("literal.go") {
+		t.Error("escaped negation marker should not be treated as negation")
+	}
+	if !m.Match("name with spaces.go") {
+		t.Error("expected escaped spaces to remain in the pattern")
+	}
+	if !m.Match("trailing.go") {
+		t.Error("expected unescaped trailing spaces to be ignored")
+	}
+}
+
 func BenchmarkMatch(b *testing.B) {
 	m := NewMatcher([]Pattern{
 		{Glob: "**/*.pb.go"},

@@ -77,7 +77,16 @@ Lines starting with `#` are comments. Prefix a pattern with `!` to negate (re-in
 | `**` | Zero or more path segments |
 | `*` | Any characters within a single segment |
 | `?` | A single character |
+| `[abc]` | A character class |
+| `[a-z]` | A character range |
+| `[!abc]` | A negated character class |
 | `!{pattern}` | Negates a previous match (re-include) |
+| `/pattern` | Anchors the pattern to the module root |
+| `pattern/` | Matches a directory and all descendants |
+
+Patterns containing `/` are relative to the module root. Patterns without `/` match a file or directory name at any depth. Rules are applied in file order, so a later negation re-includes a file matched by an earlier pattern. Leading `#` starts a comment; use `\#` or `\!` for literal leading characters. Unescaped trailing spaces are ignored. Coverage profile paths use `/` separators, including on Windows.
+
+covignore intentionally implements a documented, dependency-free subset of ignore syntax rather than claiming full gitignore parity. The supported subset includes escaping for comments and negation, but does not yet implement every gitignore edge case.
 
 ## Usage
 
