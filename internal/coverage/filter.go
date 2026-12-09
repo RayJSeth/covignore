@@ -24,12 +24,12 @@ func FilterMultiModule(profile *Profile, modules []ModuleMatcher) *Profile {
 	normalized := make([]ModuleMatcher, len(modules))
 	copy(normalized, modules)
 	for i := range normalized {
+		normalized[i].ModulePrefix = strings.ReplaceAll(normalized[i].ModulePrefix, "\\", "/")
 		if normalized[i].ModulePrefix != "" && !strings.HasSuffix(normalized[i].ModulePrefix, "/") {
 			normalized[i].ModulePrefix += "/"
 		}
 	}
-	// longest match wins as child.
-	// TODO: does this logic work with symlinks?
+	// Sort longest module prefixes first so nested modules win over workspace fallbacks.
 	sort.Slice(normalized, func(i, j int) bool {
 		return len(normalized[i].ModulePrefix) > len(normalized[j].ModulePrefix)
 	})
@@ -45,19 +45,19 @@ func FilterMultiModule(profile *Profile, modules []ModuleMatcher) *Profile {
 }
 
 func shouldIgnoreEntry(e Entry, modules []ModuleMatcher) bool {
+	entryFile := strings.ReplaceAll(e.File, "\\", "/")
 	for _, mm := range modules {
 		if mm.Matcher.Empty() {
 			continue
 		}
 		if mm.ModulePrefix == "" {
-			if mm.Matcher.Match(e.File) {
+			if mm.Matcher.Match(entryFile) {
 				return true
 			}
 			continue
 		}
-		if after, ok := strings.CutPrefix(e.File, mm.ModulePrefix); ok {
-			rel := after
-			return mm.Matcher.Match(rel)
+		if after, ok := strings.CutPrefix(entryFile, mm.ModulePrefix); ok {
+			return mm.Matcher.Match(after)
 		}
 	}
 	return false

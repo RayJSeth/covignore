@@ -995,8 +995,11 @@ func TestRunWithPostProcessStdinDryRun(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, stderr = %s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "coverage:") {
-		t.Errorf("expected summary, got: %s", stdout.String())
+	if strings.Contains(stdout.String(), "coverage:") {
+		t.Errorf("coverage summary polluted stdout: %s", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "coverage:") {
+		t.Errorf("expected summary on stderr, got: %s", stderr.String())
 	}
 }
 
@@ -1119,5 +1122,37 @@ func TestRunWithNoCovignoreWarning(t *testing.T) {
 	RunWith([]string{covPath}, &stdout, &stderr, nil)
 	if !strings.Contains(stderr.String(), "no .covignore found") {
 		t.Errorf("expected warning about missing .covignore, got: %s", stderr.String())
+	}
+}
+
+func TestRunWithPipeRejectsJSONConflict(t *testing.T) {
+	input := "mode: set\ngithub.com/x/proj/a.go:1.1,5.2 2 1\n"
+	var stdout, stderr bytes.Buffer
+	code := RunWith([]string{"--json", "-o", "-", "-"}, &stdout, &stderr, strings.NewReader(input))
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "cannot be combined") {
+		t.Errorf("expected stream conflict diagnostic, got: %s", stderr.String())
+	}
+}
+
+func TestRunWithPipeSummaryUsesStderr(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
+	os.WriteFile(filepath.Join(dir, ".covignore"), []byte(""), 0644)
+	t.Chdir(dir)
+
+	input := "mode: set\ngithub.com/x/proj/a.go:1.1,5.2 2 1\n"
+	var stdout, stderr bytes.Buffer
+	code := RunWith([]string{"--summary", "-o", "-", "-"}, &stdout, &stderr, strings.NewReader(input))
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "coverage:") {
+		t.Errorf("coverage summary polluted stdout: %s", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "coverage:") {
+		t.Errorf("expected summary on stderr, got: %s", stderr.String())
 	}
 }

@@ -21,54 +21,88 @@ type Profile struct {
 }
 
 func Parse(r io.Reader) (*Profile, error) {
+	return ParseWithSource(r, "coverage input")
+}
+
+func ParseWithSource(r io.Reader, source string) (*Profile, error) {
 	scanner := bufio.NewScanner(r)
 
 	if !scanner.Scan() {
 		if err := scanner.Err(); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read %s: %w", source, err)
 		}
-		return nil, fmt.Errorf("empty coverage file")
+		return nil, fmt.Errorf("%s: empty coverage profile", source)
 	}
 
-	modeLine := scanner.Text()
+	modeLine := strings.TrimSpace(scanner.Text())
 	if !strings.HasPrefix(modeLine, "mode: ") {
-		return nil, fmt.Errorf("invalid coverage file: missing mode line")
+		return nil, fmt.Errorf("%s:1: invalid coverage mode line %q", source, scanner.Text())
 	}
-	mode := strings.TrimPrefix(modeLine, "mode: ")
+	mode := strings.TrimSpace(strings.TrimPrefix(modeLine, "mode: "))
+	if mode != "set" && mode != "count" && mode != "atomic" {
+		return nil, fmt.Errorf("%s:1: unsupported coverage mode %q (expected set, count, or atomic)", source, mode)
+	}
 
 	var entries []Entry
+	lineNumber := 1
 	for scanner.Scan() {
-		line := scanner.Text()
+		lineNumber++
+		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
 			continue
 		}
-		file := parseFilePath(line)
-		numStmt, count := parseStmtCount(line)
-		entries = append(entries, Entry{Raw: line, File: file, NumStmt: numStmt, Count: count})
+		file, numStmt, count, err := parseEntry(line)
+		if err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", source, lineNumber, err)
+		}
+		entries = append(entries, Entry{Raw: scanner.Text(), File: file, NumStmt: numStmt, Count: count})
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read %s: %w", source, err)
 	}
 	return &Profile{Mode: mode, Entries: entries}, nil
 }
 
-func parseFilePath(line string) string {
-	token := line
-	if before, _, ok := strings.Cut(line, " "); ok {
-		token = before
+func parseEntry(line string) (string, int, int, error) {
+	parts := strings.Fields(line)
+	if len(parts) != 3 {
+		return "", 0, 0, fmt.Errorf("malformed coverage entry %q: expected <file:range> <numStmt> <count>", line)
 	}
-	if idx := strings.LastIndex(token, ":"); idx >= 0 {
-		return token[:idx]
+	location := parts[0]
+	colon := strings.LastIndex(location, ":")
+	if colon <= 0 {
+		return "", 0, 0, fmt.Errorf("malformed coverage entry %q: missing file position", line)
 	}
-	return token
+	file := location[:colon]
+	position := location[colon+1:]
+	if !validPosition(position) {
+		return "", 0, 0, fmt.Errorf("malformed coverage entry %q: invalid position %q", line, position)
+	}
+	numStmt, err := strconv.Atoi(parts[1])
+	if err != nil || numStmt < 1 {
+		return "", 0, 0, fmt.Errorf("malformed coverage entry %q: numStmt must be a positive integer", line)
+	}
+	count, err := strconv.Atoi(parts[2])
+	if err != nil || count < 0 {
+		return "", 0, 0, fmt.Errorf("malformed coverage entry %q: count must be a non-negative integer", line)
+	}
+	return file, numStmt, count, nil
 }
 
-func parseStmtCount(line string) (int, int) {
-	parts := strings.Fields(line)
-	if len(parts) < 3 {
-		return 0, 0
+func validPosition(position string) bool {
+	comma := strings.IndexByte(position, ',')
+	if comma <= 0 || comma == len(position)-1 {
+		return false
 	}
-	numStmt, _ := strconv.Atoi(parts[1])
-	count, _ := strconv.Atoi(parts[2])
-	return numStmt, count
+	return validPoint(position[:comma]) && validPoint(position[comma+1:])
+}
+
+func validPoint(point string) bool {
+	parts := strings.Split(point, ".")
+	if len(parts) != 2 {
+		return false
+	}
+	line, lineErr := strconv.Atoi(parts[0])
+	column, columnErr := strconv.Atoi(parts[1])
+	return lineErr == nil && columnErr == nil && line > 0 && column > 0
 }

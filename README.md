@@ -118,7 +118,7 @@ covignore -o - coverage.out
 go test -coverprofile=/dev/stdout ./... | covignore - -o - | some-other-tool
 ```
 
-Use `-` as the input to read from stdin. Use `-o -` to write the filtered profile to stdout.
+Use `-` as the input to read from stdin. Use `-o -` to write the filtered profile to stdout. Human-readable summaries are written to stderr when a profile is written to stdout, preserving a clean data stream. JSON reports cannot be combined with `-o -`; write the profile to a file or stdout and the JSON report to a separate destination instead.
 
 ### Coverage threshold
 
