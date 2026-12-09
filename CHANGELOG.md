@@ -4,6 +4,15 @@ All notable changes to covignore are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Updated the supported toolchain to Go 1.27.5.
+- Removed the retired Go Report Card badge.
+- Added repeatable `--exclude=<glob>` CLI patterns.
+- Validated `--min` values in the 0–100 range.
+
 ## [1.0.1] - 2026-03-14
 QoL fix after dogfooding on another project.
 

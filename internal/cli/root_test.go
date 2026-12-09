@@ -163,6 +163,12 @@ func TestSplitArgsByKnownFlags(t *testing.T) {
 			wantCov:  nil,
 			wantPass: []string{"./...", "./cmd/..."},
 		},
+		{
+			name:     "exclude pattern",
+			args:     []string{"--exclude=**/fixtures/**", "--exclude", "**/*.pb.go", "./..."},
+			wantCov:  []string{"--exclude=**/fixtures/**", "--exclude", "**/*.pb.go"},
+			wantPass: []string{"./..."},
+		},
 	}
 
 	for _, tt := range tests {
@@ -689,57 +695,6 @@ func TestRunWithDryRun(t *testing.T) {
 	}
 }
 
-func TestRunWithVerbose(t *testing.T) {
-	dir := t.TempDir()
-	covPath := filepath.Join(dir, "coverage.out")
-	covData := "mode: set\ngithub.com/x/proj/handler.go:1.1,5.2 2 1\ngithub.com/x/proj/mock/m.go:1.1,5.2 2 1\n"
-	os.WriteFile(covPath, []byte(covData), 0644)
-	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
-	os.WriteFile(filepath.Join(dir, ".covignore"), []byte("**/mock/**\n"), 0644)
-	t.Chdir(dir)
-
-	var stdout, stderr bytes.Buffer
-	code := RunWith([]string{"--verbose", covPath}, &stdout, &stderr, nil)
-	if code != 0 {
-		t.Fatalf("exit code = %d, stderr = %s", code, stderr.String())
-	}
-
-	if !strings.Contains(stderr.String(), "filtered:") {
-		t.Errorf("expected per-file detail with --verbose, got: %s", stderr.String())
-	}
-}
-
-func TestRunWithBadCoverageFile(t *testing.T) {
-	dir := t.TempDir()
-	covPath := filepath.Join(dir, "bad.out")
-	os.WriteFile(covPath, []byte("not a coverage file\n"), 0644)
-	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
-	os.WriteFile(filepath.Join(dir, ".covignore"), []byte(""), 0644)
-	t.Chdir(dir)
-
-	var stdout, stderr bytes.Buffer
-	code := RunWith([]string{covPath}, &stdout, &stderr, nil)
-	if code != 1 {
-		t.Fatalf("expected exit 1 for bad coverage file, got %d", code)
-	}
-}
-
-func TestRunWithNoCovignoreWarning(t *testing.T) {
-	dir := t.TempDir()
-	covPath := filepath.Join(dir, "coverage.out")
-	covData := "mode: set\ngithub.com/x/proj/a.go:1.1,5.2 2 1\n"
-	os.WriteFile(covPath, []byte(covData), 0644)
-	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
-	// Intentionally no .covignore
-	t.Chdir(dir)
-
-	var stdout, stderr bytes.Buffer
-	RunWith([]string{covPath}, &stdout, &stderr, nil)
-	if !strings.Contains(stderr.String(), "no .covignore found") {
-		t.Errorf("expected warning about missing .covignore, got: %s", stderr.String())
-	}
-}
-
 func TestRunWrapper(t *testing.T) {
 	// Create a tiny Go project to run go test against.
 	dir := t.TempDir()
@@ -1103,5 +1058,66 @@ func TestPostProcessMultiModule(t *testing.T) {
 	data, _ := os.ReadFile(covPath)
 	if strings.Contains(string(data), "gen_foo.go") {
 		t.Error("gen_foo.go should have been filtered")
+	}
+}
+
+func TestRunWithInvalidMin(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	for _, min := range []string{"--min=-1", "--min=101"} {
+		code := RunWith([]string{min, "coverage.out"}, &stdout, &stderr, nil)
+		if code != 2 {
+			t.Errorf("%s: got exit %d, want 2", min, code)
+		}
+	}
+}
+
+func TestRunWithVerbose(t *testing.T) {
+	dir := t.TempDir()
+	covPath := filepath.Join(dir, "coverage.out")
+	covData := "mode: set\ngithub.com/x/proj/handler.go:1.1,5.2 2 1\ngithub.com/x/proj/mock/m.go:1.1,5.2 2 1\n"
+	os.WriteFile(covPath, []byte(covData), 0644)
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
+	os.WriteFile(filepath.Join(dir, ".covignore"), []byte("**/mock/**\n"), 0644)
+	t.Chdir(dir)
+
+	var stdout, stderr bytes.Buffer
+	code := RunWith([]string{"--verbose", covPath}, &stdout, &stderr, nil)
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %s", code, stderr.String())
+	}
+
+	if !strings.Contains(stderr.String(), "filtered:") {
+		t.Errorf("expected per-file detail with --verbose, got: %s", stderr.String())
+	}
+}
+
+func TestRunWithBadCoverageFile(t *testing.T) {
+	dir := t.TempDir()
+	covPath := filepath.Join(dir, "bad.out")
+	os.WriteFile(covPath, []byte("not a coverage file\n"), 0644)
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
+	os.WriteFile(filepath.Join(dir, ".covignore"), []byte(""), 0644)
+	t.Chdir(dir)
+
+	var stdout, stderr bytes.Buffer
+	code := RunWith([]string{covPath}, &stdout, &stderr, nil)
+	if code != 1 {
+		t.Fatalf("expected exit 1 for bad coverage file, got %d", code)
+	}
+}
+
+func TestRunWithNoCovignoreWarning(t *testing.T) {
+	dir := t.TempDir()
+	covPath := filepath.Join(dir, "coverage.out")
+	covData := "mode: set\ngithub.com/x/proj/a.go:1.1,5.2 2 1\n"
+	os.WriteFile(covPath, []byte(covData), 0644)
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/x/proj\n\ngo 1.22\n"), 0644)
+	// Intentionally no .covignore
+	t.Chdir(dir)
+
+	var stdout, stderr bytes.Buffer
+	RunWith([]string{covPath}, &stdout, &stderr, nil)
+	if !strings.Contains(stderr.String(), "no .covignore found") {
+		t.Errorf("expected warning about missing .covignore, got: %s", stderr.String())
 	}
 }

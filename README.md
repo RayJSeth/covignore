@@ -4,7 +4,6 @@
 [![CI](https://github.com/RayJSeth/covignore/actions/workflows/ci.yml/badge.svg)](https://github.com/RayJSeth/covignore/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/RayJSeth/92ff8e5fa6fa789ef6b04b2d640984fd/raw/covignore-coverage.json)](https://github.com/RayJSeth/covignore/actions/workflows/coverage.yml)
 [![Release](https://img.shields.io/github/v/release/RayJSeth/covignore)](https://github.com/RayJSeth/covignore/releases/latest)
-[![Go Report Card](https://goreportcard.com/badge/github.com/RayJSeth/covignore)](https://goreportcard.com/report/github.com/RayJSeth/covignore)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Standardized coverage ignoring for Go projects via `.covignore` glob patterns.
@@ -31,7 +30,7 @@ go install github.com/RayJSeth/covignore/cmd/covignore@latest
 
 Pre-built binaries for macOS, Linux, and Windows are available on the [Releases](https://github.com/RayJSeth/covignore/releases) page.
 
-Requires Go 1.26 or later when building from source.
+Requires Go 1.27.5 or later when building from source.
 
 ## Quickstart
 
@@ -154,6 +153,12 @@ covignore --version            # Print version
 covignore --init               # Create default .covignore
 ```
 
+`--exclude=<glob>` can add ignore patterns for a single run, without editing `.covignore`:
+
+```sh
+covignore --exclude='**/*_test.go' --exclude='**/fixtures/**' -- ./...
+```
+
 ## Flags
 
 | Flag | Description |
@@ -169,6 +174,7 @@ covignore --init               # Create default .covignore
 | `--verbose` | Show per-file filter details (summary always prints when entries are filtered) |
 | `--check` | List files matched by current patterns |
 | `--version` | Print version |
+| `--exclude=<glob>` | Add a glob ignore pattern for this run (repeatable) |
 
 ## Monorepo Support
 

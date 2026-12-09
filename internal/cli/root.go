@@ -104,6 +104,10 @@ Flags:
 	fs.BoolVar(&flags.Summary, "summary", false, "print coverage summary line")
 	fs.BoolVar(&flags.Init, "init", false, "create a default .covignore file")
 	fs.StringVar(&flags.Preset, "preset", "", "built-in ignore preset (e.g. generated)")
+	fs.Func("exclude", "ignore an additional glob pattern (repeatable)", func(value string) error {
+		flags.Excludes = append(flags.Excludes, value)
+		return nil
+	})
 	fs.StringVar(&flags.Output, "o", "", "output file path (default: coverage.out, or - for stdout)")
 	fs.BoolVar(&flags.DryRun, flagDryRun, false, "show what would be filtered without writing")
 	fs.BoolVar(&flags.Verbose, "verbose", false, "show which entries are filtered")
@@ -121,6 +125,11 @@ Flags:
 		if err == flag.ErrHelp {
 			return 0
 		}
+		return 2
+	}
+
+	if flags.Min < 0 || flags.Min > 100 {
+		a.errorf("--min must be between 0 and 100")
 		return 2
 	}
 
@@ -176,7 +185,7 @@ func splitArgsByKnownFlags(args []string) ([]string, []string) {
 	var covArgs, passthrough []string
 	known := map[string]bool{
 		"min": true, "html": true, "json": true, "summary": true,
-		"init": true, "preset": true, "o": true, flagDryRun: true,
+		"init": true, "preset": true, "exclude": true, "o": true, flagDryRun: true,
 		"verbose": true, "check": true, "version": true,
 	}
 	boolFlags := map[string]bool{
@@ -242,7 +251,7 @@ func (a *app) runInit() int {
 	return 0
 }
 
-func (a *app) buildModuleMatchers(preset string) ([]coverage.ModuleMatcher, error) {
+func (a *app) buildModuleMatchers(preset string, excludes []string) ([]coverage.ModuleMatcher, error) {
 	modules, err := util.WorkspaceModules()
 	if err != nil {
 		a.errorf("warning: %v; falling back to single-module mode", err)
@@ -257,6 +266,7 @@ func (a *app) buildModuleMatchers(preset string) ([]coverage.ModuleMatcher, erro
 			if err != nil {
 				return nil, fmt.Errorf("loading %s for module %s: %w", covPath, mod.Path, err)
 			}
+			m = ignore.WithExcludes(m, excludes)
 			matchers = append(matchers, coverage.ModuleMatcher{
 				ModulePrefix: mod.Path,
 				Matcher:      m,
@@ -270,6 +280,7 @@ func (a *app) buildModuleMatchers(preset string) ([]coverage.ModuleMatcher, erro
 	if err != nil {
 		return nil, err
 	}
+	m = ignore.WithExcludes(m, excludes)
 
 	if m.Empty() && preset == "" {
 		if _, statErr := os.Stat(covignoreFile); os.IsNotExist(statErr) {
@@ -296,6 +307,7 @@ func (a *app) runCheck(flags *Flags) int {
 				a.errorf("%v", err)
 				return 1
 			}
+			matcher = ignore.WithExcludes(matcher, flags.Excludes)
 			fmt.Fprintf(a.stdout, "module %s:\n", mod.Path)
 			ignored, included := a.checkDir(mod.Dir, matcher)
 			totalIgnored += ignored
@@ -316,6 +328,7 @@ func (a *app) runCheck(flags *Flags) int {
 		a.errorf("%v", err)
 		return 1
 	}
+	matcher = ignore.WithExcludes(matcher, flags.Excludes)
 
 	ignored, included := a.checkDir(modInfo.Dir, matcher)
 	fmt.Fprintf(a.stdout, "\n%d files ignored, %d files included\n", ignored, included)
@@ -353,7 +366,7 @@ func (a *app) checkDir(dir string, matcher *ignore.Matcher) (int, int) {
 }
 
 func (a *app) runPostProcess(source string, flags *Flags) int {
-	matchers, err := a.buildModuleMatchers(flags.Preset)
+	matchers, err := a.buildModuleMatchers(flags.Preset, flags.Excludes)
 	if err != nil {
 		a.errorf("%v", err)
 		return 1
@@ -414,7 +427,7 @@ func (a *app) runWrapper(args []string, flags *Flags) int {
 		return result.ExitCode
 	}
 
-	matchers, err := a.buildModuleMatchers(flags.Preset)
+	matchers, err := a.buildModuleMatchers(flags.Preset, flags.Excludes)
 	if err != nil {
 		a.errorf("%v", err)
 		return 1
